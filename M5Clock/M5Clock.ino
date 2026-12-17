@@ -1,7 +1,51 @@
+#pragma mark - Depend ESP8266Audio and ESP8266_Spiram libraries
+
 #include <M5Stack.h>
 
+#include <string> 
+//#include <iostream> 
+//#include <dummy.h>
+#include <SPI.h>
+#include <SD.h>
+#include "AudioFileSourceSD.h"
+#include "AudioFileSourceID3.h"
+#include "AudioGeneratorMP3.h"
+#include "AudioOutputI2S.h"
+#include "AudioGeneratorWAV.h"
 
+AudioGeneratorMP3 *mp3;
+AudioFileSourceSD *file;
+AudioOutputI2S *out;
+AudioFileSourceID3 *id3;
+AudioGeneratorWAV *wav;
 
+File root;
+
+bool wasInit = false;
+String rdir[80];
+//////////////////////////////////////////////////////////////////
+void printDirectory(File dir) {
+  int rid=0;
+  while (true) {
+    
+    File entry =  dir.openNextFile();
+    if (! entry) {
+      // no more files
+      break;
+    }
+    
+    /*
+    if (entry.isDirectory()) {
+      printDirectory(entry);
+    }*/
+    rdir[rid]=entry.name();
+    rid++;
+    entry.close();
+  }
+  rid = 0;
+}
+//////////////////////////////////////////////////////////////////////////
+int pid = 0;
 
 float pi = 3.1415;
 ///
@@ -87,6 +131,8 @@ switch (sss)
 void setup() {
   M5.begin();
   M5.Power.begin();
+  SD.begin();
+  root = SD.open("/");
 }
 //SETUP END//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void cr(){
@@ -267,6 +313,96 @@ void settings(){
   }
 }
 ///Settings end/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void player(){
+  printDirectory(root);
+  if(M5.BtnA.wasPressed()){
+    pid--;
+    if(pid<0) pid = 0; 
+    else {
+      M5.Lcd.fillScreen(back_col);
+      M5.Lcd.setCursor(0,10);
+      M5.Lcd.setTextColor(txt_main_col);
+      M5.Lcd.setTextSize(3);
+      M5.Lcd.print(rdir[pid]);
+    }
+  }
+  if(M5.BtnC.wasPressed()){
+    pid++;
+    M5.Lcd.fillScreen(back_col);
+    M5.Lcd.setCursor(0,10);
+    M5.Lcd.setTextColor(txt_main_col);
+    M5.Lcd.setTextSize(3);
+    M5.Lcd.print(rdir[pid]);
+  }
+  String filen = rdir[pid];
+  String ftype = filen.substring(filen.length()-3,filen.length());
+  if(M5.BtnB.wasPressed()&&!wasInit)
+  {
+    M5.Lcd.fillRect(125,120, 195,200, back_col);
+    M5.Lcd.fillTriangle(125,200, 125,120, 195,160, all_col);
+    file = new AudioFileSourceSD(String(filen).c_str());
+    id3 = new AudioFileSourceID3(file);
+    out = new AudioOutputI2S(0, 1); // Output to builtInDAC
+    out->SetOutputModeMono(true);
+    if(ftype=="mp3"){
+    mp3 = new AudioGeneratorMP3();
+    mp3->begin(id3, out);
+    }else if(ftype=="wav"){
+      wav = new AudioGeneratorWAV();
+      wav->begin(file, out);
+    }
+    wasInit = true;
+  }
+  if (wasInit)
+  {
+    if(ftype=="mp3"){
+    while(mp3->isRunning()&&!M5.BtnB.wasPressed()){
+      if(millis()%1000){
+        M5.update();
+        cr();
+      }
+  if (mp3->isRunning()&&!M5.BtnB.wasPressed())
+   {
+    if (!mp3->loop())mp3->stop(); 
+   }else 
+  {
+    if(M5.BtnB.wasPressed()) mp3->stop();
+    M5.Lcd.fillRect(125,120, 195,200, back_col);
+    M5.Lcd.fillRect(125,120, 195,200, all_col);
+    delay(10);
+    delete (file);
+    delete (id3);
+    delete (out);
+    delete (mp3);
+    wasInit = false;
+  }
+    }
+   }else if(ftype=="wav"){
+    while(wav->isRunning()&&!M5.BtnB.wasPressed()){
+      if(millis()%1000){
+        M5.update();
+        cr();
+      }
+  if (wav->isRunning()&&!M5.BtnB.wasPressed())
+   {
+    if (!wav->loop())wav->stop(); 
+   }else 
+  {
+    if(M5.BtnB.wasPressed()) wav->stop();
+    M5.Lcd.fillRect(125,120, 195,200, back_col);
+    M5.Lcd.fillRect(125,120, 195,200, all_col);
+    delay(10);
+    delete (file);
+    delete (id3);
+    delete (out);
+    delete (wav);
+    wasInit = false;
+  }
+    }
+   }
+  }
+}
+///player end////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void loop() {
   M5.update();
 
@@ -303,7 +439,9 @@ void loop() {
     M5.Lcd.fillTriangle(196,114, 196,106, 204,106, all_col);
     M5.Lcd.fillTriangle(196,114, 190,120, 196,126, all_col);
     M5.Lcd.fillTriangle(204,135, 196,134, 196,126, all_col);
-       
+
+    M5.Lcd.fillTriangle(240,140, 240,100, 280,120, all_col);
+    
     if(M5.BtnA.wasPressed()){
       mni--;
       if(mni<0){
@@ -327,10 +465,11 @@ void loop() {
     mn = 0;
   }
   //ending
+  if(mpon) player(); 
   if(clcltr) calc();
   if(sett) settings();
   cr();
-  if(!mn&&!clck) delay(100);
-  else delay(1000);
+  if(clck) delay(900);
+  delay(100);
 }
 ////END////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
