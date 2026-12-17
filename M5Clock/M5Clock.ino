@@ -13,14 +13,22 @@
 #include "AudioOutputI2S.h"
 #include "AudioGeneratorWAV.h"
 
-AudioGeneratorMP3 *mp3;
-AudioFileSourceSD *file;
-AudioOutputI2S *out;
-AudioFileSourceID3 *id3;
-AudioGeneratorWAV *wav;
+#include <Preferences.h>
+
+#include <WiFi.h>
+#include "time.h"
+#include <WiFiMulti.h>
+
+WiFiMulti WiFiMulti;
 
 File root;
 
+Preferences preferences;
+
+TaskHandle_t player_task;
+TaskHandle_t player_start;
+int s2020 = 0;
+int s_a_s = (int)(millis()/1000);
 
 int tmr_i = 1;
 
@@ -42,19 +50,25 @@ bool tmr_on = 0;
 bool wasInit = false;
 String rdir[80];
 //////////////////////////////////////////////////////////////////
+uint16_t getColor(uint16_t r,uint16_t g,uint16_t b)
+{
+ return (r<<11)|(g<<5)|b; 
+}
+
 void printDirectory(File dir) {
   int rid=0;
-  while (true) {
+  while (rid<80) {
     
     File entry =  dir.openNextFile();
     if (! entry) {
       // no more files
-      break;
-    }
-    
+      rdir[rid] = "NULL";
+    }else{
+    if(rid==7) rid++;
     rdir[rid]=entry.name();
     rid++;
     entry.close();
+    }
   }
   rid = 0;
 }
@@ -92,12 +106,12 @@ bool mpon = 0;
 bool tmr = 0;
 ///
 ///settings define//////////
-long txt_main_col = 0xFFFFFF;
-long txt_unmain_col = GREEN;
+long txt_main_col = WHITE;
+long txt_unmain_col = getColor(5, 63, 5);;
 long back_col = BLACK;
 
 long clock_main_col = WHITE;
-long clock_unmain_col = RED;
+long clock_unmain_col = getColor(31, 5, 5);;
 
 long all_col = WHITE;
 /////////////
@@ -133,12 +147,12 @@ String calculate(String zzz)
      }
 switch (sss) 
 {
-  case S_MULT: return String (aa*bb);
-  case S_DIV:  if (bb!=0) return String (aa/bb); else return "Error: Div 0";
-  case S_PLUS: return String(aa+bb);
-  case S_MINUS: return String(aa-bb);
-  case S_POW: return String(pow(aa,bb));
-  case S_SQRT: return String(sqrt(aa));
+  case S_MULT: return String (aa*bb); break;
+  case S_DIV:  if (bb!=0) return String (aa/bb); else return "Error: Div 0"; break;
+  case S_PLUS: return String(aa+bb); break;
+  case S_MINUS: return String(aa-bb); break;
+  case S_POW: return String(pow(aa,bb)); break;
+  case S_SQRT: return String(sqrt(aa)); break;
   case S_NO_SIGN: 
   default:
   return "Error: Operation";
@@ -146,12 +160,82 @@ switch (sss)
 }
 //calculate end///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+void r2020(){
+  bool r2020_ = true;
+  int s2020x = 60*60*24*30*12;
+  while(r2020_){
+    M5.Lcd.fillScreen(back_col);
+    M5.Lcd.setCursor(10,10);
+    M5.Lcd.setTextColor(txt_main_col);
+    M5.Lcd.setTextSize(5);
+    M5.Lcd.print((int)((s2020%(60*60*24*30*12*50))/(60*60*24*30*12))+2020);
+    M5.Lcd.print(".");
+    M5.Lcd.print((int)((s2020%(60*60*24*30*12))/(60*60*24*30)));
+    M5.Lcd.print(".");
+    M5.Lcd.println((int)((s2020%(60*60*24*30))/(60*60*24)));
+    M5.Lcd.print("   ");
+    M5.Lcd.print((int)((s2020%(60*60*24))/(60*60)));
+    M5.Lcd.print(":");
+    M5.Lcd.print((int)((s2020%(60*60))/60));
+    M5.update();
+    if(M5.BtnA.isPressed()&&s2020>s2020x-1){
+      s2020-=s2020x;
+    }
+    if(M5.BtnB.wasPressed()){
+      switch(s2020x){
+        case 60*60*24*30*12: s2020x =60*60*24*30; break;
+        case 60*60*24*30: s2020x =60*60*24; break;
+        case 60*60*24: s2020x =60*60; break;
+        case 60*60: s2020x =60; break;
+        case 60: s2020x = 1; break;
+        case 1: r2020_ = false; break;
+      }
+    }
+    if(M5.BtnC.isPressed()&&s2020<60*60*24*30*12*50){
+      s2020+=s2020x;
+    }
+    delay(250);
+    s_a_s = (int)(millis()/1000);
+    mm = (int)((s2020%(60*60))/(60));
+    hh = (int)((s2020%(60*60*24))/(60*60));
+  }
+  M5.Lcd.fillScreen(back_col);
+}
+
+void logo(){
+  M5.Lcd.fillScreen(BLACK);
+  M5.Lcd.setCursor(140,110);
+  M5.Lcd.setTextSize(10);
+  M5.Lcd.setTextColor(GREEN);
+  M5.Lcd.print("M");
+  M5.Lcd.setCursor(140,60);
+  M5.Lcd.setTextSize(10);
+  M5.Lcd.setTextColor(GREEN);
+  M5.Lcd.print("!");
+  delay(1000);
+}
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void setup() {
   M5.begin();
   M5.Power.begin();
   SD.begin();
   root = SD.open("/");
+  logo();
+  preferences.begin("time", false);
+  s2020 = preferences.getUInt("time", 0);
+  preferences.end();
+  //r2020();
+  //wifi_r("<ssid>", "<password>");
+  delay(150);
+  //xTaskCreatePinnedToCore(
+    //                player,   /* Функция задачи */
+      //              "player_task",     /* Название задачи */
+        //            110000,       /* Размер стека задачи */
+          //          NULL,        /* Параметр задачи */
+            //        0,           /* Приоритет задачи */
+              //      NULL,      /* Идентификатор задачи,чтобы ее можно было отслеживать */
+                //    0);   
 }
 //SETUP END//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void drawClock(int inpx, int inpy, int inr, int inh, int inm, int ins){
@@ -245,11 +329,6 @@ void cr(){
     c_r = 90;
     c_x = 160;
     c_y = 92;
-    if(M5.BtnA.read()&&M5.BtnB.pressedFor(1000)) hh -= 1000*60*60;
-    if(M5.BtnC.read()&&M5.BtnB.pressedFor(1000)){
-      mm -= 1000*60;
-      hh -= 1000*60;
-    }
   }else{
     c_r = 20;
     if(mn){
@@ -260,9 +339,10 @@ void cr(){
       c_y = 215;
     }
   }
-  s = floor(((millis()-ss) % (1000*60))/1000);
-  m = floor((((millis()-mm) % (1000*60*60))/(1000*60)));
-  h = floor(((millis()-hh) % (1000*60*60*24))/(1000*60*60));
+  s_a_s = (int)(millis()/1000);
+  s = s_a_s%60;
+  m = floor(((s_a_s+mm*60) % (60*60))/60);
+  h = floor(((s_a_s+hh*60*60) % (60*60*24))/(60*60));
   seconds = h*60*60 + m*60 + s;
   
   if(h>9) strh = String(h); else strh = "0"+String(h);
@@ -281,6 +361,9 @@ void cr(){
   }
   
   drawClock(c_x,c_y,c_r, h,m,s);
+    preferences.begin("time", false);
+    s2020 = preferences.putUInt("time", 0);
+    preferences.end();
 }
 
 //clock end//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -332,6 +415,25 @@ void calc(){
   M5.Lcd.setCursor(5,5);
   M5.Lcd.print(output);
 }
+
+bool wifi_r(char* ssid, char* pass){
+  if(WiFi.status() ==WL_CONNECTED){
+    WiFi.disconnect(true);
+  }
+  delay(500);
+  WiFi.begin(ssid, pass);
+  int wfi = 0;
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    if(wfi > 20){
+      return false;
+    }else{
+      wfi++;
+    }
+  }
+  return true;
+}
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 int seti = 0;
 ///
@@ -342,21 +444,28 @@ void settings(){
   M5.Lcd.setTextColor(txt_main_col);
   M5.Lcd.println("theme");
   if(M5.BtnB.wasPressed()){
-       if(back_col == BLACK){
-        back_col = WHITE;
-        txt_main_col = BLACK;
-        clock_main_col = BLACK;
-        all_col = BLACK;
-      }else{
-        back_col = BLACK;
-        txt_main_col = WHITE;
-        clock_main_col = WHITE;
-        all_col = WHITE;
-      }
+    seti+=1;
+    if(seti>15) seti = 0;
+     back_col = getColor(seti*2, seti*4, seti*2);
+     txt_main_col = getColor((15-seti)*2, (15-seti)*4, (15-seti)*2);
+     clock_main_col = getColor((15-seti)*2, (15-seti)*4, (15-seti)*2);
+     all_col = getColor((15-seti)*2, (15-seti)*4, (15-seti)*2);
+    if(seti>7){
+      txt_unmain_col = getColor(0, 16, 0);
+      clock_unmain_col = getColor(8, 0, 0);
+    }else{
+      txt_unmain_col = getColor(0, 63, 0);
+      clock_unmain_col = getColor(31, 0, 0);
+    }
   }
 }
 ///Settings end/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-void player(){
+void player(){//void * pvParameters
+  AudioGeneratorMP3 *mp3;
+  AudioFileSourceSD *file;
+  AudioOutputI2S *out;
+  AudioFileSourceID3 *id3;
+  AudioGeneratorWAV *wav;
   printDirectory(root);
   if(M5.BtnA.wasPressed()){
     pid--;
@@ -371,6 +480,7 @@ void player(){
   }
   if(M5.BtnC.wasPressed()){
     pid++;
+    //if(rdir[pid]=="")
     M5.Lcd.fillScreen(back_col);
     M5.Lcd.setCursor(0,10);
     M5.Lcd.setTextColor(txt_main_col);
@@ -388,8 +498,8 @@ void player(){
     out = new AudioOutputI2S(0, 1); // Output to builtInDAC
     out->SetOutputModeMono(true);
     if(ftype=="mp3"){
-    mp3 = new AudioGeneratorMP3();
-    mp3->begin(id3, out);
+      mp3 = new AudioGeneratorMP3();
+      mp3->begin(id3, out);
     }else if(ftype=="wav"){
       wav = new AudioGeneratorWAV();
       wav->begin(file, out);
@@ -405,16 +515,20 @@ void player(){
         cr();
       }
   if (mp3->isRunning()&&!M5.BtnB.wasPressed()){
-    if (!mp3->loop())mp3->stop(); 
+    if (!mp3->loop()){
+      mp3->stop();
+      wasInit = false; 
+    }
    }else{
     if(M5.BtnB.wasPressed()) mp3->stop();
-    M5.Lcd.fillRect(125,120, 195,200, back_col);
-    M5.Lcd.fillRect(125,120, 195,200, all_col);
+    M5.Lcd.fillRect(125,120, 30,30, back_col);
+    M5.Lcd.fillRect(125,120, 30,30, all_col);
     delay(10);
     delete (file);
     delete (id3);
     delete (out);
     delete (mp3);
+    delete (wav);
     wasInit = false;
   }
     }
@@ -425,7 +539,10 @@ void player(){
         cr();
       }
   if (wav->isRunning()&&!M5.BtnB.wasPressed()){
-    if (!wav->loop())wav->stop(); 
+    if (!wav->loop()){
+      wav->stop(); 
+      wasInit = false;
+    }
    }else{
     if(M5.BtnB.wasPressed()) wav->stop();
     M5.Lcd.fillRect(125,120, 195,200, back_col);
@@ -590,13 +707,13 @@ void loop() {
     M5.Lcd.fillScreen(back_col);
     M5.Lcd.fillRect(90, 100, 40, 40, all_col);
     M5.Lcd.setTextSize(2);
-    M5.Lcd.setTextColor(RED);
+    M5.Lcd.setTextColor(clock_unmain_col);
     M5.Lcd.setCursor(90,105);
     M5.Lcd.drawString("-",95,105);
     M5.Lcd.drawString("X",112,105);
     M5.Lcd.drawString("+",95,122);
     M5.Lcd.drawString("=",112,122);
-    M5.Lcd.drawRect(mni*50+35, 95, 50, 50, GREEN);
+    M5.Lcd.drawRect(mni*50+35, 95, 50, 50, txt_unmain_col);
     
     M5.Lcd.fillCircle(210,120,16, all_col);
     M5.Lcd.fillCircle(210,120,10, back_col); 
@@ -640,7 +757,7 @@ void loop() {
     //ending
   if(mpon){
     player();
-    root = SD.open("/"); 
+    root = SD.open("/");
   }
   if(clcltr) calc();
   if(sett) settings();
