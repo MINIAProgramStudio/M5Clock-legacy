@@ -1,27 +1,43 @@
 #include <M5Stack.h>
-int cst = 50;
-int clcltr = 0;
-int clck = 1;
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-int c_x = 295;
-int c_y = 215;
-int c_r = 20;
-int rc;
-float pi = 3.1415;
-int mm = 0;
-int m1 = 0;
-int hh = 0;
-int ss = 0;
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-float h = 0;
-float m = 0;
-float s = 0;
 
-String symbols = "=12345.67890=*/+-^>";
+
+
+
+float pi = 3.1415;
+///
+float s = 0;
+float m = 0;
+float h = 0;
+int ss = 0;
+int mm = 0;
+int hh = 0;
+///
+String symbols = ".1234567890=*/+-^>";
 String symbol;
-String output;
 int i = 0;
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+String output;
+///
+float c_r = 115;
+float c_x = 160;
+float c_y = 120;
+///
+int mni = 0;
+bool clck = 1;
+bool mn = 0;
+bool clcltr = 0;
+bool sett = 0;
+bool mpon = 0;
+///
+///settings define//////////
+long txt_main_col = WHITE;
+long txt_unmain_col = GREEN;
+long back_col = BLACK;
+
+long clock_main_col = WHITE;
+long clock_unmain_col = RED;
+
+long all_col = WHITE;
+/////////////
 bool findSign(String zzz, String sign, String &a, String &b){
   int pos = zzz.indexOf(sign);
   if (pos < 0) return false;
@@ -40,7 +56,7 @@ bool findSign(String zzz, String sign, String &a, String &b){
 #define S_MAX_NUM 6
 String signs[S_MAX_NUM] = {"*", "/", "+", "-", "^",">"};
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-String calc(String zzz)
+String calculate(String zzz)
 {
   String a = ""; String b = "";
   float aa, bb, res;
@@ -65,56 +81,41 @@ switch (sss)
   return "Error: Operation";
 }
 }
-//calc///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//calculate end///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-
-
-
-
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void setup() {
   M5.begin();
   M5.Power.begin();
-  M5.Lcd.fillScreen(BLACK);
-  M5.Lcd.setTextColor(GREEN);
 }
-
-
-
-
-
-
-
-
-//setup//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-void pr(){
-  symbol = String(symbols[i]);
-  M5.Lcd.fillRect(0, 0, 220, 240, BLACK);
-  M5.Lcd.fillRect(0, 0, 340, 140, BLACK);
-  M5.Lcd.setTextSize(5);
-  M5.Lcd.setCursor(150,150);
-  M5.Lcd.print(symbol);
-  M5.Lcd.setCursor(50,50);
-  M5.Lcd.setTextSize(2);
-  if(output.length() > 50) output = String("Error:too much symbols");
-  M5.Lcd.print(output);
-}
-//pr///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//SETUP END//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void cr(){
   ///setup
+  if(clck){
+    c_r = 115;
+    c_x = 160;
+    c_y = 120;
+    if(M5.BtnA.read()&&M5.BtnB.pressedFor(1000)) hh -= 1000*60*60;
+    if(M5.BtnC.read()&&M5.BtnB.pressedFor(1000)){
+      mm -= 1000*60;
+      hh -= 1000*60;
+    }
+  }else{
+    c_r = 20;
+    if(mn){
+      c_x = 160;
+      c_y = 120;
+    }else{
+      c_x = 295;
+      c_y = 215;
+    }
+  }
   s = ((millis()-ss) % (1000*60))/1000;
   m = (((millis()-mm) % (1000*60*60))/(1000*60));
   h = (((millis()-hh) % (1000*60*60*12))/(1000*60*60));
-  if(s<6||rc){
-    rc = 0;
-  if(h >= floor(h)&&h <= (floor(h) + 0.0164)) h = floor(h);
   ///setupend
-  M5.Lcd.fillRect(c_x-c_r, c_y-c_r, c_r*2, c_r*2, BLACK);
-  M5.Lcd.drawCircle(c_x, c_y, c_r, WHITE);
+  M5.Lcd.fillRect(c_x-c_r, c_y-c_r, c_r*2, c_r*2, back_col);
+  M5.Lcd.drawCircle(c_x, c_y, c_r, clock_main_col);
   
   float h_a = (h * pi / 6);
   int h_y = -floor(c_r/4*3 * cos(h_a));
@@ -134,7 +135,7 @@ void cr(){
     hy1 = c_y;
     hy2 = h_y + c_y;
   }
-  M5.Lcd.drawLine(hx1, hy1, hx2, hy2, WHITE);
+  M5.Lcd.drawLine(hx1, hy1, hx2, hy2, clock_main_col);
   ///hours
   float m_a = (m * pi / 30);
   int m_y = -floor(c_r * cos(m_a));
@@ -154,9 +155,8 @@ void cr(){
     my1 = c_y;
     my2 = m_y + c_y;
   }
-  M5.Lcd.drawLine(mx1, my1, mx2, my2, WHITE);
+  M5.Lcd.drawLine(mx1, my1, mx2, my2, clock_main_col);
   ///minutes
-  /*
   float s_a = (s * pi / 30);
   int s_y = -floor(c_r * cos(s_a));
   int s_x = floor(c_r * sin(s_a));
@@ -175,8 +175,9 @@ void cr(){
     sy1 = c_y;
     sy2 = s_y + c_y;
   }
-  M5.Lcd.drawLine(sx1, sy1, sx2, sy2, RED);*/
+  M5.Lcd.drawLine(sx1, sy1, sx2, sy2, clock_unmain_col);
   ///seconds
+  if(clck){
   int ii = 0;
   while(ii<12){
   float d_a = (ii * pi / 6);
@@ -185,113 +186,151 @@ void cr(){
   int dx, dy;
     dx = d_x + c_x;
     dy = d_y + c_y;
-  M5.Lcd.fillCircle(dx, dy, 3, WHITE);
+  M5.Lcd.fillCircle(dx, dy, 3, clock_main_col);
   ii++;
   }
+  }
   //////////////////////////////////////////////////////
-  M5.Lcd.fillCircle(c_x, c_y, floor(c_r / 10), RED);
+  M5.Lcd.fillCircle(c_x, c_y, floor(c_r / 10), clock_unmain_col);
 }
-}
-//cr/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-
-
-
-
-
-
-void loop() {
-  delay(10);
-  M5.update();
-  //calculator//////////////////////
+//clock end//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void calc(){
+  M5.Lcd.fillScreen(back_col);
   symbol = String(symbols[i]);
-  if(clcltr){
-    
-  
-  if(M5.BtnA.wasPressed()&&!M5.BtnB.read()&&!M5.BtnC.read()){
+  M5.Lcd.setCursor(10,120);
+  M5.Lcd.setTextSize(5);
+  M5.Lcd.setTextColor(txt_unmain_col);
+  int iii = 0;
+  while(iii<i){
+    M5.Lcd.print(String(symbols[iii]));
+    iii++;
+  }
+  M5.Lcd.setTextColor(txt_main_col);
+  M5.Lcd.print(symbol);
+  M5.Lcd.setTextColor(txt_unmain_col);
+  iii++;
+  while(iii<symbols.length()){
+    M5.Lcd.print(String(symbols[iii]));
+    iii++;
+  }
+
+  if(M5.BtnA.read()&&!M5.BtnB.read()&&!M5.BtnC.read()){
     i--;
     if(i < 0) i = symbols.length()-1;
     if(i >= symbols.length()) i = 0;
-    symbol = String(symbols[i]);
-    pr();
   }
 
-  if(!M5.BtnA.read()&&!M5.BtnB.read()&&M5.BtnC.wasPressed()){
+  if(!M5.BtnA.read()&&!M5.BtnB.read()&&M5.BtnC.read()){
     i++;
     if(i < 0) i = symbols.length()-1;
     if(i >= symbols.length()) i = 0;
-    symbol = String(symbols[i]);
-    pr();
   }
 
-  if(!M5.BtnA.read()&&M5.BtnB.pressedFor(250)&&!M5.BtnC.read()&&clcltr){
-    if(symbol == String("=")) output = calc(output);
-    else if(symbol == String("<")) output = output.substring(0,(output.length()-2));
-    else if(symbol != String("=")) output+= symbol;
-    cr();
-    pr();
+  if(!M5.BtnA.read()&&M5.BtnB.read()&&!M5.BtnC.read()){
+    if(symbol == String("=")) output = calculate(output);
+    else output+= symbol;
+    delay(1000);
   }
-  if(!M5.BtnA.read()&&M5.BtnB.pressedFor(1000)&&!M5.BtnC.read()&&clcltr){
+  if(!M5.BtnA.read()&&M5.BtnB.pressedFor(1000)&&!M5.BtnC.read()){
     output = "";
     i = 0;
-    symbol = String(symbols[i]);
-    pr();
   }
   if(i < 0) i = symbols.length()-1;
   if(i >= symbols.length()) i = 0;
-  
-  }
-  //calculator end//////////////////
-  if(M5.BtnA.pressedFor(1000)&&M5.BtnC.pressedFor(1000)&&!M5.BtnB.read()){
-    if(clck){
-      clck = 0;
-      clcltr = 1;
-      M5.Lcd.fillScreen(BLACK);
-      pr();
-      rc = 1;
-      delay(500);
-    }else{
-      clck = 1;
-      clcltr = 0;
-      M5.Lcd.fillScreen(BLACK);
-      rc = 1;
-      delay(500);
-    }
-    
-    //loop end//////////////////////////////////////////////
-  }
-    //clock///////////////////////////
-  if(clck){
-    c_r = 115;
-    c_x = 160;
-    c_y = 120;
-    cr();
-    if(M5.BtnA.pressedFor(500)&&M5.BtnB.pressedFor(500)&&!M5.BtnC.read()){
-      mm -= 1000*60*60;
-      hh -= 1000*60*60;
-      ss = millis();
-      cr();
-    }
-    if(M5.BtnB.pressedFor(500)&&M5.BtnC.pressedFor(500)&&!M5.BtnA.read()){
-      mm -= 1000*60;
-      hh -= 1000*60;
-      ss = millis();
-      cr();
-    }
-    if(M5.BtnA.pressedFor(1000)&&M5.BtnB.pressedFor(1000)&&M5.BtnC.pressedFor(1000)){
-      hh = 0;
-      mm = 0;
-      ss = 0;
-    }
-  }else{
-    c_r = 20;
-    c_x = 295;
-    c_y = 215;
-    cr();
-  }
-  //clock end/////////////////////////////////////////////
-  if(clck)delay(millis()%2000);
-  else  delay(millis()%250);
-  cr();
+  M5.Lcd.setTextSize(2);
+  M5.Lcd.setTextColor(txt_main_col);
+  M5.Lcd.setCursor(5,5);
+  M5.Lcd.print(output);
 }
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+int seti = 0;
+///
+void settings(){
+  M5.Lcd.fillScreen(back_col);
+  M5.Lcd.setCursor(10,100);
+  M5.Lcd.setTextSize(5);
+  M5.Lcd.setTextColor(txt_main_col);
+  M5.Lcd.println("theme");
+  if(M5.BtnB.wasPressed()){
+       if(back_col == BLACK){
+        back_col = WHITE;
+        txt_main_col = BLACK;
+        clock_main_col = BLACK;
+        all_col = BLACK;
+      }else{
+        back_col = BLACK;
+        txt_main_col = WHITE;
+        clock_main_col = WHITE;
+        all_col = WHITE;
+      }
+  }
+}
+///Settings end/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void loop() {
+  M5.update();
+
+  if(M5.BtnA.pressedFor(1000)&&M5.BtnC.pressedFor(1000)){
+    if(!mn){
+    mn = 1;
+    clck = 0;
+    clcltr = 0;
+    sett = 0;
+    mpon = 0;
+    M5.Lcd.fillScreen(back_col);
+  }
+  }
+  ///mn clcltr
+  if(mn){
+    M5.Lcd.fillScreen(back_col);
+    M5.Lcd.fillRect(90, 100, 40, 40, all_col);
+    M5.Lcd.setTextSize(2);
+    M5.Lcd.setTextColor(RED);
+    M5.Lcd.setCursor(90,105);
+    M5.Lcd.drawString("-",95,105);
+    M5.Lcd.drawString("X",112,105);
+    M5.Lcd.drawString("+",95,122);
+    M5.Lcd.drawString("=",112,122);
+    M5.Lcd.drawRect(mni*50+35, 95, 50, 50, GREEN);
+    
+    M5.Lcd.fillCircle(210,120,16, all_col);
+    M5.Lcd.fillCircle(210,120,10, back_col); 
+    M5.Lcd.fillTriangle(204,135, 210,140, 216,135, all_col);
+    M5.Lcd.fillTriangle(224,126, 224,134, 216,135, all_col);
+    M5.Lcd.fillTriangle(224,126, 230,120, 224,114, all_col);
+    M5.Lcd.fillTriangle(216,104, 224,106, 224,114, all_col);
+    M5.Lcd.fillTriangle(216,104, 210,100, 204,106, all_col);
+    M5.Lcd.fillTriangle(196,114, 196,106, 204,106, all_col);
+    M5.Lcd.fillTriangle(196,114, 190,120, 196,126, all_col);
+    M5.Lcd.fillTriangle(204,135, 196,134, 196,126, all_col);
+       
+    if(M5.BtnA.wasPressed()){
+      mni--;
+      if(mni<0){
+        mni = 4;
+      }
+    }
+    if(M5.BtnC.wasPressed()){
+      mni++;
+      if(mni>4){
+        mni = 0;
+      }
+    }
+  }
+
+  if(M5.BtnB.pressedFor(1000)){
+    M5.Lcd.fillScreen(back_col);
+    if(mni == 2) clck = 1;
+    if(mni == 1) clcltr = 1;
+    if(mni == 3) sett = 1;
+    if(mni == 4) mpon = 1;
+    mn = 0;
+  }
+  //ending
+  if(clcltr) calc();
+  if(sett) settings();
+  cr();
+  if(!mn&&!clck) delay(100);
+  else delay(1000);
+}
+////END////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
